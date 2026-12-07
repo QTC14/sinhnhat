@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="vi" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>B-Day Hub — Quản Lý Sinh Nhật Bạn Bè</title>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                    },
+                    boxShadow: {
+                        'glass': '0 8px 32px 0 rgba(31, 38, 135, 0.08)',
+                        'glass-dark': '0 8px 32px 0 rgba(0, 0, 0, 0.35)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Tùy chỉnh thanh cuộn ngang cho bộ lọc nhóm trên mobile */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Hiệu ứng kính mờ kiểu iOS */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.72);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+        }
+        .dark .glass-card {
+            background: rgba(30, 41, 59, 0.68);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        /* Hiệu ứng xuất hiện mượt mà */
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: scale(0.96) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeInScale 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 relative overflow-x-hidden selection:bg-indigo-500 selection:text-white">
+
+    <!-- Nền gradient nhẹ nhàng kiểu iOS -->
+    <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+        <div class="absolute -top-24 -left-24 w-96 h-96 bg-indigo-300/30 dark:bg-indigo-600/20 rounded-full blur-3xl"></div>
+        <div class="absolute top-1/3 -right-24 w-80 h-80 bg-pink-300/30 dark:bg-pink-600/15 rounded-full blur-3xl"></div>
+        <div class="absolute -bottom-24 left-1/3 w-96 h-96 bg-sky-300/25 dark:bg-sky-600/15 rounded-full blur-3xl"></div>
+    </div>
+
+    <!-- Canvas cho hiệu ứng pháo giấy (Confetti) -->
+    <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50 w-full h-full"></canvas>
+
+    <!-- Thanh điều hướng trên cùng (Header) -->
+    <header class="sticky top-0 z-30 glass-card border-b border-slate-200/60 dark:border-slate-800/60">
+        <div class="max-w-4xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
+            <!-- Logo & Tên app -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 text-xl">
+                    🎂
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight tracking-tight">B-Day Hub</h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Đếm ngược sinh nhật</p>
+                </div>
+            </div>
+
+            <!-- Các nút công cụ -->
+            <div class="flex items-center gap-2">
+                <!-- Nút xuất lịch .ics cho iPhone -->
+                <button onclick="exportICS()" title="Xuất file lịch (.ics) để nạp vào iPhone" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 text-xs sm:text-sm font-semibold transition active:scale-95">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    <span class="hidden sm:inline">Xuất lịch (.ics)</span>
+                    <span class="sm:hidden">.ics</span>
+                </button>
+
+                <!-- Menu Backup JSON -->
+                <div class="relative">
+                    <button id="backup-menu-btn" onclick="toggleBackupMenu()" title="Sao lưu & Khôi phục JSON" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition active:scale-95">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    </button>
+                    <!-- Dropdown sao lưu -->
+                    <div id="backup-menu" class="hidden absolute right-0 mt-2 w-48 rounded-2xl glass-card shadow-xl border border-slate-200 dark:border-slate-700 py-1.5 z-40 animate-fade-in">
+                        <button onclick="exportJSON(); toggleBackupMenu();" class="w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 transition">
+                            <span>💾</span> Xuất file JSON
+                        </button>
+                        <button onclick="document.getElementById('import-json-input').click(); toggleBackupMenu();" class="w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 transition">
+                            <span>📂</span> Nhập file JSON
+                        </button>
+                        <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importJSON(event)">
+                    </div>
+                </div>
+
+                <!-- Nút chuyển Dark / Light Mode -->
+                <button onclick="toggleTheme()" title="Đổi giao diện Sáng / Tối" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition active:scale-95">
+                    <svg id="icon-sun" class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                    <svg id="icon-moon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Nội dung chính -->
+    <main class="max-w-4xl mx-auto px-4 pt-6 pb-28 space-y-6">
+
+        <!-- 1. THẺ NỔI BẬT (HERO CARD) -->
+        <section id="hero-section" aria-label="Sinh nhật sắp tới gần nhất">
+            <!-- Nội dung sẽ được render bằng JS -->
+        </section>
+
+        <!-- 2. THANH TÌM KIẾM, SẮP XẾP & LỌC NHÓM -->
+        <section class="space-y-3">
+            <div class="flex flex-col sm:flex-row gap-3">
+                <!-- Ô tìm kiếm -->
+                <div class="relative flex-1">
+                    <svg class="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <input type="text" id="search-input" oninput="renderApp()" placeholder="Tìm tên bạn bè, sở thích, quà tặng..." class="w-full pl-10 pr-4 py-2.5 rounded-2xl glass-card text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition placeholder:text-slate-400">
+                </div>
+
+                <!-- Chọn cách sắp xếp & Nút thêm mới trên Desktop -->
+                <div class="flex items-center gap-2.5">
+                    <select id="sort-select" onchange="renderApp()" class="flex-1 sm:flex-none px-4 py-2.5 rounded-2xl glass-card text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/50 cursor-pointer">
+                        <option value="upcoming">⏳ Sắp tới nhất</option>
+                        <option value="month">📅 Theo tháng sinh</option>
+                    </select>
+
+                    <button onclick="openModal()" class="hidden sm:flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-500/25 transition active:scale-95">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                        Thêm bạn
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bộ lọc theo nhóm (Cuộn ngang mượt trên mobile) -->
+            <div id="group-filters" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+                <!-- Render bằng JS -->
+            </div>
+        </section>
+
+        <!-- 3. DANH SÁCH BẠN BÈ -->
+        <section>
+            <div class="flex items-center justify-between mb-3 px-1">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Danh sách bạn bè</h2>
+                <span id="friend-count" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0 người</span>
+            </div>
+
+            <div id="friends-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Render bằng JS -->
+            </div>
+
+            <!-- Trạng thái trống -->
+            <div id="empty-state" class="hidden text-center py-14 px-4 glass-card rounded-3xl">
+                <div class="text-4xl mb-3">🎈</div>
+                <h3 class="font-bold text-base mb-1">Không tìm thấy ai cả</h3>
+                <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">Thử đổi từ khóa tìm kiếm hoặc thêm người bạn mới nhé!</p>
+                <button onclick="openModal()" class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-md transition active:scale-95">
+                    + Thêm bạn ngay
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Nút nổi (FAB) Thêm bạn cho Mobile -->
+    <button onclick="openModal()" aria-label="Thêm bạn mới" class="sm:hidden fixed bottom-6 right-5 z-30 w-14 h-14 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-600/35 flex items-center justify-center active:scale-90 transition">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+    </button>
+
+    <!-- MODAL THÊM / SỬA BẠN BÈ -->
+    <div id="friend-modal" class="hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+        <div class="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200/70 dark:border-slate-800 p-6 animate-fade-in max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h3 id="modal-title" class="text-lg font-bold">Thêm bạn mới</h3>
+                <button onclick="closeModal()" class="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form id="friend-form" onsubmit="saveFriend(event)" class="space-y-4">
+                <input type="hidden" id="friend-id">
+
+                <div>
+                    <label for="friend-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Tên bạn bè *</label>
+                    <input type="text" id="friend-name" required placeholder="VD: Minh Khôi, Thảo Vy..." class="w-full px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none text-sm transition">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="friend-dob" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Ngày sinh *</label>
+                        <input type="date" id="friend-dob" required class="w-full px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none text-sm transition">
+                    </div>
+
+                    <div>
+                        <label for="friend-group" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Nhóm</label>
+                        <select id="friend-group" class="w-full px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none text-sm transition">
+                            <option value="Bạn thân">Bạn thân</option>
+                            <option value="Cấp 3">Cấp 3</option>
+                            <option value="Đại học">Đại học</option>
+                            <option value="Đồng nghiệp">Đồng nghiệp</option>
+                            <option value="Gia đình">Gia đình</option>
+                            <option value="Khác">Khác</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="friend-notes" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Sở thích / Gợi ý quà / Size đồ</label>
+                    <textarea id="friend-notes" rows="3" placeholder="VD: Thích màu đen, size áo L, thích nước hoa mùi gỗ, không ăn được hải sản..." class="w-full px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none text-sm transition resize-none"></textarea>
+                </div>
+
+                <div class="flex items-center gap-3 pt-2">
+                    <button type="button" onclick="closeModal()" class="flex-1 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm font-semibold transition">Hủy</button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-md shadow-indigo-500/25 transition active:scale-95">Lưu thông tin</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL XÁC NHẬN XÓA (Thay thế confirm()) -->
+    <div id="delete-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/70 dark:border-slate-800 p-6 text-center animate-fade-in">
+            <div class="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-4 text-2xl">
+                🗑️
+            </div>
+            <h3 class="text-lg font-bold mb-1">Xóa người này?</h3>
+            <p id="delete-modal-text" class="text-sm text-slate-500 dark:text-slate-400 mb-6">Bạn có chắc muốn xóa khỏi danh sách sinh nhật không?</p>
+            <div class="flex items-center gap-3">
+                <button onclick="closeDeleteModal()" class="flex-1 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm font-semibold transition">Giữ lại</button>
+                <button onclick="confirmDelete()" class="flex-1 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-md shadow-rose-500/25 transition active:scale-95">Xóa luôn</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- THÔNG BÁO TOAST -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-4 transition-all duration-300">
+        <div class="px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-medium shadow-xl flex items-center gap-2 whitespace-nowrap">
+            <span id="toast-icon">✅</span>
+            <span id="toast-msg">Đã lưu thành công!</span>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // CẤU HÌNH & DỮ LIỆU MẶC ĐỊNH
+        // ==========================================
+        const STORAGE_KEY = 'bday_hub_friends_v1';
+        const THEME_KEY = 'bday_hub_theme';
+
+        // Màu sắc riêng cho từng nhóm bạn
+        const GROUP_STYLES = {
+            'Bạn thân': { bg: 'bg-rose-100 dark:bg-rose-500/20', text: 'text-rose-700 dark:text-rose-300', dot: 'bg-rose-500' },
+            'Cấp 3': { bg: 'bg-amber-100 dark:bg-amber-500/20', text: 'text-amber-700 dark:text-amber-300', dot: 'bg-amber-500' },
+            'Đại học': { bg: 'bg-indigo-100 dark:bg-indigo-500/20', text: 'text-indigo-700 dark:text-indigo-300', dot: 'bg-indigo-500' },
+            'Đồng nghiệp': { bg: 'bg-sky-100 dark:bg-sky-500/20', text: 'text-sky-700 dark:text-sky-300', dot: 'bg-sky-500' },
+            'Gia đình': { bg: 'bg-emerald-100 dark:bg-emerald-500/20', text: 'text-emerald-700 dark:text-emerald-300', dot: 'bg-emerald-500' },
+            'Khác': { bg: 'bg-slate-200 dark:bg-slate-700', text: 'text-slate-700 dark:text-slate-300', dot: 'bg-slate-500' }
+        };
+
+        const GROUPS = ['Tất cả', ...Object.keys(GROUP_STYLES)];
+        let currentFilterGroup = 'Tất cả';
+        let friends = [];
+        let pendingDeleteId = null;
+        let confettiTriggeredToday = false;
+
+        // Tạo dữ liệu mẫu thông minh (có 1 người sắp tới trong 3 ngày nữa để thấy đếm ngược ngay)
+        function createSampleData() {
+            const today = new Date();
+            const fmtDate = (d, year) => {
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                return `${year}-${m}-${day}`;
+            };
+
+            const in3Days = new Date(today);
+            in3Days.setDate(today.getDate() + 3);
+
+            const in18Days = new Date(today);
+            in18Days.setDate(today.getDate() + 18);
+
+            const in52Days = new Date(today);
+            in52Days.setDate(today.getDate() + 52);
+
+            const in110Days = new Date(today);
+            in110Days.setDate(today.getDate() + 110);
+
+            const in200Days = new Date(today);
+            in200Days.setDate(today.getDate() + 200);
+
+            return [
+                {
+                    id: 'sample-1',
+                    name: 'Minh Khôi',
+                    dob: fmtDate(in3Days, 2000),
+                    group: 'Bạn thân',
+                    notes: 'Thích phím cơ, màu đen/xám, size áo L. Uống cà phê muối ít ngọt.'
+                },
+                {
+                    id: 'sample-2',
+                    name: 'Thảo Vy',
+                    dob: fmtDate(in18Days, 2001),
+                    group: 'Đại học',
+                    notes: 'Mê son tông đất, nến thơm mùi hoa nhài, thích gấu bông Capybara.'
+                },
+                {
+                    id: 'sample-3',
+                    name: 'Đức Anh',
+                    dob: fmtDate(in52Days, 1999),
+                    group: 'Đồng nghiệp',
+                    notes: 'Hay chạy bộ, size giày 42, thích bình giữ nhiệt hoặc phụ kiện thể thao.'
+                },
+                {
+                    id: 'sample-4',
+                    name: 'Linh Chi',
+                    dob: fmtDate(in110Days, 2000),
+                    group: 'Cấp 3',
+                    notes: 'Thích đọc sách trinh thám, trà sữa matcha, dị ứng đậu phộng.'
+                },
+                {
+                    id: 'sample-5',
+                    name: 'Gia Bảo',
+                    dob: fmtDate(in200Days, 1997),
+                    group: 'Gia đình',
+                    notes: 'Thích đồ công nghệ, áo polo size XL màu xanh navy.'
+                }
+            ];
+        }
+
+        // ==========================================
+        // TÍNH TOÁN NGÀY SINH & CUNG HOÀNG ĐẠO
+        // ==========================================
+        function getZodiac(day, month) {
+            const signs = [
+                { name: 'Ma Kết', icon: '♑', endDay: 19 },
+                { name: 'Bảo Bình', icon: '♒', endDay: 18 },
+                { name: 'Song Ngư', icon: '♓', endDay: 20 },
+                { name: 'Bạch Dương', icon: '♈', endDay: 19 },
+                { name: 'Kim Ngưu', icon: '♉', endDay: 20 },
+                { name: 'Song Tử', icon: '♊', endDay: 20 },
+                { name: 'Cự Giải', icon: '♋', endDay: 22 },
+                { name: 'Sư Tử', icon: '♌', endDay: 22 },
+                { name: 'Xử Nữ', icon: '♍', endDay: 22 },
+                { name: 'Thiên Bình', icon: '♎', endDay: 22 },
+                { name: 'Bọ Cạp', icon: '♏', endDay: 21 },
+                { name: 'Nhân Mã', icon: '♐', endDay: 21 }
+            ];
+            return day <= signs[month - 1].endDay ? signs[month - 1] : signs[month % 12];
+        }
+
+        function computeBirthdayInfo(dobStr) {
+            const [year, month, day] = dobStr.split('-').map(Number);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            let nextBday = new Date(today.getFullYear(), month - 1, day);
+            nextBday.setHours(0, 0, 0, 0);
+
+            if (nextBday < today) {
+                nextBday.setFullYear(today.getFullYear() + 1);
+            }
+
+            const diffTime = nextBday.getTime() - today.getTime();
+            const daysLeft = Math.round(diffTime / (1000 * 60 * 60 * 24));
+            const turningAge = nextBday.getFullYear() - year;
+            const zodiac = getZodiac(day, month);
+
+            return {
+                year, month, day,
+                daysLeft,
+                turningAge,
+                zodiac,
+                isToday: daysLeft === 0,
+                formattedDob: `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`,
+                shortDob: `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}`
+            };
+        }
+
+        function getInitials(name) {
+            const parts = name.trim().split(/\s+/);
+            if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+
+        function escapeHTML(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[m]);
+        }
+
+        // ==========================================
+        // QUẢN LÝ DỮ LIỆU & RENDER GIAO DIỆN
+        // ==========================================
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        friends = parsed;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.error('Lỗi đọc dữ liệu:', e);
+            }
+            friends = createSampleData();
+            saveData();
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(friends));
+            } catch (e) {
+                showToast('Không thể lưu vào trình duyệt!', '⚠️');
+            }
+        }
+
+        function renderGroupFilters() {
+            const container = document.getElementById('group-filters');
+            container.innerHTML = GROUPS.map(group => {
+                const active = currentFilterGroup === group;
+                const activeClasses = active
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
+                    : 'glass-card text-slate-600 dark:text-slate-300 hover:bg-white/90 dark:hover:bg-slate-800';
+                return `
+                    <button onclick="setFilterGroup('${group}')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition active:scale-95 ${activeClasses}">
+                        ${group}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function setFilterGroup(group) {
+            currentFilterGroup = group;
+            renderGroupFilters();
+            renderApp();
+        }
+
+        function renderHero(enrichedFriends) {
+            const heroSection = document.getElementById('hero-section');
+            if (enrichedFriends.length === 0) {
+                heroSection.innerHTML = '';
+                return;
+            }
+
+            // Lấy người sắp tới sinh nhật gần nhất
+            const sortedByClosest = [...enrichedFriends].sort((a, b) => a.info.daysLeft - b.info.daysLeft);
+            const next = sortedByClosest[0];
+            const { info } = next;
+            const groupStyle = GROUP_STYLES[next.group] || GROUP_STYLES['Khác'];
+
+            // Nếu hôm nay là sinh nhật thì bắn pháo giấy
+            if (info.isToday && !confettiTriggeredToday) {
+                confettiTriggeredToday = true;
+                setTimeout(launchConfetti, 300);
+            }
+
+            const heroBg = info.isToday
+                ? 'bg-gradient-to-br from-rose-500 via-pink-500 to-amber-500 text-white shadow-xl shadow-pink-500/25'
+                : 'bg-gradient-to-br from-indigo-600 via-purple-600 to-indigo-700 text-white shadow-xl shadow-indigo-600/20';
+
+            heroSection.innerHTML = `
+                <div class="relative overflow-hidden rounded-3xl p-6 sm:p-7 ${heroBg}">
+                    <!-- Họa tiết nền mờ -->
+                    <div class="absolute -right-10 -top-10 w-44 h-44 bg-white/15 rounded-full blur-2xl pointer-events-none"></div>
+                    <div class="absolute -left-10 -bottom-10 w-40 h-40 bg-black/10 rounded-full blur-2xl pointer-events-none"></div>
+
+                    <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                        <div class="space-y-2.5 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                ${info.isToday
+                                    ? `<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-rose-600 text-xs font-extrabold tracking-wide shadow-sm animate-bounce">🎉 HÔM NAY LÀ SINH NHẬT!</span>`
+                                    : `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-semibold">✨ Sinh nhật sắp tới nhất</span>`
+                                }
+                                <span class="px-2.5 py-1 rounded-full bg-black/20 backdrop-blur-md text-xs font-medium">${escapeHTML(next.group)}</span>
+                            </div>
+
+                            <div>
+                                <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">${escapeHTML(next.name)}</h2>
+                                <p class="text-white/85 text-sm font-medium mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                    <span>📅 ${info.shortDob} (Sắp tròn <strong>${info.turningAge}</strong> tuổi)</span>
+                                    <span>${info.zodiac.icon} ${info.zodiac.name}</span>
+                                </p>
+                            </div>
+
+                            ${next.notes ? `
+                                <div class="mt-2 inline-flex items-start gap-2 px-3.5 py-2 rounded-2xl bg-white/15 backdrop-blur-md text-xs sm:text-sm text-white/95 max-w-xl">
+                                    <span class="shrink-0">🎁</span>
+                                    <p class="leading-relaxed">${escapeHTML(next.notes)}</p>
+                                </div>
+                            ` : ''}
+                        </div>
+
+                        <!-- Khối đếm ngược bên phải -->
+                        <div class="flex sm:flex-col items-center justify-between sm:justify-center bg-white/15 backdrop-blur-md rounded-2xl px-5 py-3.5 sm:py-4 sm:min-w-[130px] border border-white/20 shrink-0">
+                            ${info.isToday ? `
+                                <div class="text-center">
+                                    <div class="text-3xl sm:text-4xl">🎂</div>
+                                    <button onclick="launchConfetti()" class="mt-1.5 px-3 py-1 rounded-xl bg-white text-rose-600 text-xs font-bold hover:bg-rose-50 transition active:scale-95">Bắn pháo giấy!</button>
+                                </div>
+                            ` : `
+                                <span class="text-xs uppercase tracking-wider font-semibold text-white/80">Còn lại</span>
+                                <div class="flex items-baseline gap-1 sm:flex-col sm:items-center">
+                                    <span class="text-3xl sm:text-4xl font-extrabold leading-none my-0.5">${info.daysLeft}</span>
+                                    <span class="text-xs font-semibold text-white/90">ngày nữa</span>
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderApp() {
+            const searchTerm = document.getElementById('search-input').value.trim().toLowerCase();
+            const sortBy = document.getElementById('sort-select').value;
+
+            const enriched = friends.map(f => ({ ...f, info: computeBirthdayInfo(f.dob) }));
+
+            // Render Hero Card từ toàn bộ danh sách
+            renderHero(enriched);
+
+            // Lọc danh sách
+            let filtered = enriched.filter(f => {
+                const matchGroup = currentFilterGroup === 'Tất cả' || f.group === currentFilterGroup;
+                const matchSearch = !searchTerm ||
+                    f.name.toLowerCase().includes(searchTerm) ||
+                    (f.notes && f.notes.toLowerCase().includes(searchTerm)) ||
+                    f.info.zodiac.name.toLowerCase().includes(searchTerm);
+                return matchGroup && matchSearch;
+            });
+
+            // Sắp xếp
+            if (sortBy === 'upcoming') {
+                filtered.sort((a, b) => a.info.daysLeft - b.info.daysLeft);
+            } else {
+                filtered.sort((a, b) => (a.info.month - b.info.month) || (a.info.day - b.info.day));
+            }
+
+            document.getElementById('friend-count').textContent = `${filtered.length} người`;
+
+            const grid = document.getElementById('friends-grid');
+            const emptyState = document.getElementById('empty-state');
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            grid.innerHTML = filtered.map(f => {
+                const { info } = f;
+                const gStyle = GROUP_STYLES[f.group] || GROUP_STYLES['Khác'];
+                const countdownBadge = info.isToday
+                    ? `<span class="px-2.5 py-1 rounded-xl bg-rose-500 text-white text-xs font-bold shadow-sm">Hôm nay! 🎉</span>`
+                    : info.daysLeft <= 7
+                        ? `<span class="px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-bold">Còn ${info.daysLeft} ngày</span>`
+                        : `<span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">Còn ${info.daysLeft} ngày</span>`;
+
+                return `
+                    <article class="glass-card rounded-3xl p-4 sm:p-5 shadow-glass dark:shadow-glass-dark hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between gap-3.5">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <!-- Avatar chữ cái đầu -->
+                                <div class="w-12 h-12 rounded-2xl ${gStyle.bg} ${gStyle.text} font-bold text-base flex items-center justify-center shrink-0">
+                                    ${escapeHTML(getInitials(f.name))}
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="font-bold text-base truncate">${escapeHTML(f.name)}</h3>
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold ${gStyle.bg} ${gStyle.text}">
+                                            <span class="w-1.5 h-1.5 rounded-full ${gStyle.dot}"></span>
+                                            ${escapeHTML(f.group)}
+                                        </span>
+                                        <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">${info.zodiac.icon} ${info.zodiac.name}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="shrink-0">
+                                ${countdownBadge}
+                            </div>
+                        </div>
+
+                        <!-- Thông tin ngày sinh & tuổi -->
+                        <div class="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300 bg-slate-100/70 dark:bg-slate-800/60 rounded-2xl px-3.5 py-2">
+                            <span>📅 Sinh nhật: <strong class="text-slate-900 dark:text-white">${info.formattedDob}</strong></span>
+                            <span>🎂 Sắp tròn <strong class="text-indigo-600 dark:text-indigo-400">${info.turningAge}</strong> tuổi</span>
+                        </div>
+
+                        <!-- Ghi chú quà tặng -->
+                        ${f.notes ? `
+                            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2 px-1">
+                                <span class="mr-1">🎁</span>${escapeHTML(f.notes)}
+                            </p>
+                        ` : `
+                            <p class="text-xs text-slate-400 dark:text-slate-500 italic px-1">Chưa có ghi chú sở thích / quà tặng</p>
+                        `}
+
+                        <!-- Nút Sửa / Xóa -->
+                        <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-700/50">
+                            <button onclick="openModal('${f.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                                ✏️ Sửa
+                            </button>
+                            <button onclick="askDelete('${f.id}', '${escapeHTML(f.name).replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition">
+                                🗑️ Xóa
+                            </button>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // THÊM / SỬA / XÓA BẠN BÈ
+        // ==========================================
+        function openModal(id = null) {
+            const modal = document.getElementById('friend-modal');
+            const title = document.getElementById('modal-title');
+            const form = document.getElementById('friend-form');
+            form.reset();
+
+            if (id) {
+                const friend = friends.find(f => f.id === id);
+                if (!friend) return;
+                title.textContent = 'Chỉnh sửa thông tin';
+                document.getElementById('friend-id').value = friend.id;
+                document.getElementById('friend-name').value = friend.name;
+                document.getElementById('friend-dob').value = friend.dob;
+                document.getElementById('friend-group').value = friend.group;
+                document.getElementById('friend-notes').value = friend.notes || '';
+            } else {
+                title.textContent = 'Thêm bạn mới';
+                document.getElementById('friend-id').value = '';
+            }
+
+            modal.classList.remove('hidden');
+            setTimeout(() => document.getElementById('friend-name').focus(), 100);
+        }
+
+        function closeModal() {
+            document.getElementById('friend-modal').classList.add('hidden');
+        }
+
+        function saveFriend(event) {
+            event.preventDefault();
+            const id = document.getElementById('friend-id').value;
+            const name = document.getElementById('friend-name').value.trim();
+            const dob = document.getElementById('friend-dob').value;
+            const group = document.getElementById('friend-group').value;
+            const notes = document.getElementById('friend-notes').value.trim();
+
+            if (!name || !dob) return;
+
+            if (id) {
+                const idx = friends.findIndex(f => f.id === id);
+                if (idx !== -1) {
+                    friends[idx] = { id, name, dob, group, notes };
+                    showToast('Đã cập nhật thông tin bạn bè!');
+                }
+            } else {
+                friends.push({
+                    id: 'bday-' + Date.now(),
+                    name, dob, group, notes
+                });
+                showToast('Đã thêm bạn mới thành công!', '🎉');
+            }
+
+            saveData();
+            closeModal();
+            renderApp();
+        }
+
+        function askDelete(id, name) {
+            pendingDeleteId = id;
+            document.getElementById('delete-modal-text').textContent = `Bạn có chắc muốn xóa "${name}" khỏi danh sách sinh nhật không?`;
+            document.getElementById('delete-modal').classList.remove('hidden');
+        }
+
+        function closeDeleteModal() {
+            pendingDeleteId = null;
+            document.getElementById('delete-modal').classList.add('hidden');
+        }
+
+        function confirmDelete() {
+            if (!pendingDeleteId) return;
+            friends = friends.filter(f => f.id !== pendingDeleteId);
+            saveData();
+            closeDeleteModal();
+            renderApp();
+            showToast('Đã xóa khỏi danh sách', '🗑️');
+        }
+
+        // ==========================================
+        // XUẤT LỊCH .ICS (CHO IPHONE) & BACKUP JSON
+        // ==========================================
+        function exportICS() {
+            if (friends.length === 0) {
+                showToast('Danh sách đang trống!', '⚠️');
+                return;
+            }
+
+            const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+            let lines = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//B-Day Hub//Birthday Manager VN//VI',
+                'CALSCALE:GREGORIAN',
+                'X-WR-CALNAME:Sinh Nhật Bạn Bè'
+            ];
+
+            friends.forEach(f => {
+                const [year, month, day] = f.dob.split('-');
+                const dtStart = `${year}${month}${day}`;
+                const cleanNotes = (f.notes || 'Chưa có gợi ý quà').replace(/\n/g, '\\n');
+                const desc = `Nhóm: ${f.group}\\nGợi ý quà & Sở thích: ${cleanNotes}`;
+
+                lines.push(
+                    'BEGIN:VEVENT',
+                    `UID:${f.id}@bdayhub.local`,
+                    `DTSTAMP:${nowStamp}`,
+                    `DTSTART;VALUE=DATE:${dtStart}`,
+                    'RRULE:FREQ=YEARLY',
+                    `SUMMARY:🎂 Sinh nhật ${f.name}`,
+                    `DESCRIPTION:${desc}`,
+                    'BEGIN:VALARM',
+                    'TRIGGER:-P1D',
+                    'ACTION:DISPLAY',
+                    `DESCRIPTION:Ngày mai là sinh nhật ${f.name}!`,
+                    'END:VALARM',
+                    'END:VEVENT'
+                );
+            });
+
+            lines.push('END:VCALENDAR');
+            const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+            downloadBlob(blob, 'sinh-nhat-ban-be.ics');
+            showToast('Đã tải file .ics! Mở file để nạp vào Lịch iPhone.', '📅');
+        }
+
+        function exportJSON() {
+            const blob = new Blob([JSON.stringify(friends, null, 2)], { type: 'application/json' });
+            downloadBlob(blob, 'bday-hub-backup.json');
+            showToast('Đã xuất file sao lưu JSON!', '💾');
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (!Array.isArray(imported)) throw new Error('Sai định dạng');
+                    const valid = imported.filter(item => item.name && item.dob);
+                    if (valid.length === 0) throw new Error('Không có dữ liệu hợp lệ');
+
+                    friends = valid.map((item, idx) => ({
+                        id: item.id || `imp-${Date.now()}-${idx}`,
+                        name: String(item.name),
+                        dob: String(item.dob),
+                        group: GROUP_STYLES[item.group] ? item.group : 'Khác',
+                        notes: item.notes ? String(item.notes) : ''
+                    }));
+                    saveData();
+                    renderApp();
+                    showToast(`Đã khôi phục ${friends.length} người bạn!`, '📂');
+                } catch (err) {
+                    showToast('File JSON không hợp lệ!', '⚠️');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // ==========================================
+        // GIAO DIỆN: DARK MODE, MENU, TOAST & PHÁO GIẤY
+        // ==========================================
+        function initTheme() {
+            const saved = localStorage.getItem(THEME_KEY);
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (saved === 'dark' || (!saved && prefersDark)) {
+                document.documentElement.classList.add('dark');
+            }
+        }
+
+        function toggleTheme() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+        }
+
+        function toggleBackupMenu() {
+            document.getElementById('backup-menu').classList.toggle('hidden');
+        }
+
+        // Đóng menu backup khi bấm ra ngoài
+        document.addEventListener('click', (e) => {
+            const menu = document.getElementById('backup-menu');
+            const btn = document.getElementById('backup-menu-btn');
+            if (!menu.contains(e.target) && !btn.contains(e.target)) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        let toastTimer = null;
+        function showToast(message, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = message;
+            document.getElementById('toast-icon').textContent = icon;
+
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 3000);
+        }
+
+        // Hiệu ứng pháo giấy (Confetti) nhẹ nhàng bằng Canvas
+        function launchConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#f43f5e'];
+            const pieces = Array.from({ length: 110 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * -canvas.height * 0.5,
+                w: Math.random() * 9 + 5,
+                h: Math.random() * 5 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                vx: (Math.random() - 0.5) * 3,
+                vy: Math.random() * 3 + 2.5,
+                rot: Math.random() * 360,
+                vRot: (Math.random() - 0.5) * 8
+            }));
+
+            let frame = 0;
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rot += p.vRot;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rot * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                });
+                frame++;
+                if (frame < 180) {
+                    requestAnimationFrame(animate);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            animate();
+        }
+
+        // Khởi chạy ứng dụng
+        window.onload = () => {
+            initTheme();
+            loadData();
+            renderGroupFilters();
+            renderApp();
+        };
+    </script>
+</body>
+</html>
